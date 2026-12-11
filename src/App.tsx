@@ -97,33 +97,65 @@ function App() {
     })
 
     mapRef.current = map
-    map.resize()
+    try {
+      map.resize()
+    } catch (resizeError) {
+      console.warn('[VíaSegura map resize]', resizeError)
+    }
 
     const handleWindowResize = () => {
-      map.resize()
+      try {
+        map.resize()
+      } catch (resizeError) {
+        console.warn('[VíaSegura map resize]', resizeError)
+      }
     }
     window.addEventListener('resize', handleWindowResize)
 
-    map.on('load', () => {
-      window.requestAnimationFrame(() => {
-        map.resize()
-        const canvas = map.getCanvas()
-        console.log('[VíaSegura map load]', {
-          canvas: {
-            width: canvas.width,
-            height: canvas.height,
-            clientWidth: canvas.clientWidth,
-            clientHeight: canvas.clientHeight,
-          },
-          container: {
-            width: mapContainer.current?.clientWidth,
-            height: mapContainer.current?.clientHeight,
-            clientHeight: mapContainer.current?.clientHeight,
-          },
-          styleLayers: map.getStyle().layers?.length ?? 0,
-        })
-      })
+    map.on('error', (event) => {
+      console.warn('[VíaSegura map error]', event.error ?? event)
     })
+
+    const handleMapLoad = () => {
+      window.requestAnimationFrame(() => {
+        try {
+          if (!map.isStyleLoaded()) {
+            map.once('style.load', handleMapLoad)
+            return
+          }
+
+          map.resize()
+          const canvas = map.getCanvas()
+          const container = mapContainer.current
+          let styleLayerCount = 0
+
+          try {
+            styleLayerCount = map.getStyle()?.layers?.length ?? 0
+          } catch (styleError) {
+            console.warn('[VíaSegura map style]', styleError)
+          }
+
+          console.log('[VíaSegura map load]', {
+            canvas: {
+              width: canvas.width,
+              height: canvas.height,
+              clientWidth: canvas.clientWidth,
+              clientHeight: canvas.clientHeight,
+            },
+            container: {
+              width: container?.clientWidth ?? 0,
+              height: container?.clientHeight ?? 0,
+              clientHeight: container?.clientHeight ?? 0,
+            },
+            styleLayers: styleLayerCount,
+          })
+        } catch (loadError) {
+          console.warn('[VíaSegura map load]', loadError)
+        }
+      })
+    }
+
+    map.once('load', handleMapLoad)
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right')
     map.addControl(new maplibregl.GeolocateControl({
       positionOptions: { enableHighAccuracy: true },
